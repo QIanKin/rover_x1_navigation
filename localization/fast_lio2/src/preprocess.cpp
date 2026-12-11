@@ -99,7 +99,6 @@ void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::UniquePtr
   pl_surf.clear();
   pl_corn.clear();
   pl_full.clear();
-  double t1 = omp_get_wtime();
   int plsize = msg->point_num;
   // cout<<"plsie: "<<plsize<<endl;
 
@@ -136,10 +135,6 @@ void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::UniquePtr
         }
       }
     }
-    static int count = 0;
-    static double time = 0.0;
-    count++;
-    double t0 = omp_get_wtime();
     for (int j = 0; j < N_SCANS; j++)
     {
       if (pl_buff[j].size() <= 5)
@@ -162,8 +157,6 @@ void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::UniquePtr
       give_feature(pl, types);
       // pl_surf += pl;
     }
-    time += omp_get_wtime() - t0;
-    printf("Feature extraction time: %lf \n", time / count);
   }
   else
   {
