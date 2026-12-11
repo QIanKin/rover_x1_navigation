@@ -31,7 +31,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'use_rviz',
-            default_value='true',
+            default_value='false',
             description='Launch RViz with PGO mapping displays',
         ),
         DeclareLaunchArgument(
