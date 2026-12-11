@@ -29,7 +29,7 @@ def generate_launch_description():
             description='PCD filename written by the PGO save service',
         ),
         DeclareLaunchArgument(
-            'use_rviz', default_value='true',
+            'use_rviz', default_value='false',
             description='Launch RViz with PGO mapping displays',
         ),
         DeclareLaunchArgument(

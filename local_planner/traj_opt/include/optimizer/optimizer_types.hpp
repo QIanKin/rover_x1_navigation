@@ -40,7 +40,6 @@ struct OptimizerResult
     poly_traj::Trajectory<3> trajectory;
 };
 
-
 struct Cost
 {
     double smoothness = 0;
