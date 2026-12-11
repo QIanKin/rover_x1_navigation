@@ -3,6 +3,7 @@
 #include <pcl/common/common.h>
 
 #include <cmath>
+#include <limits>
 
 #define RETURN0 0x00
 #define RETURN0AND1 0x10
@@ -96,6 +97,10 @@ void Preprocess::process(const sensor_msgs::msg::PointCloud2::UniquePtr &msg, Po
 
 void Preprocess::livox_custom_handler(const custom_msg::msg::LivoxPointcloud::UniquePtr &msg)
 {
+  const double max_range_squared = max_range > 0.0
+      ? max_range * max_range : std::numeric_limits<double>::infinity();
+  const double blind_squared = blind * blind;
+
   pl_surf.clear();
   pl_corn.clear();
   pl_full.clear();
@@ -128,8 +133,9 @@ void Preprocess::livox_custom_handler(const custom_msg::msg::LivoxPointcloud::Un
             msg->points[i].offset_time / float(1000000);  // use curvature as time of each laser points
 
         bool is_new = false;
-        if ((abs(pl_full[i].x - pl_full[i - 1].x) > 1e-7) || (abs(pl_full[i].y - pl_full[i - 1].y) > 1e-7) ||
-            (abs(pl_full[i].z - pl_full[i - 1].z) > 1e-7))
+        if (pl_full[i].getVector3fMap().squaredNorm() <= max_range_squared &&
+            ((abs(pl_full[i].x - pl_full[i - 1].x) > 1e-7) || (abs(pl_full[i].y - pl_full[i - 1].y) > 1e-7) ||
+             (abs(pl_full[i].z - pl_full[i - 1].z) > 1e-7)))
         {
           pl_buff[msg->points[i].line].push_back(pl_full[i]);
         }
@@ -175,10 +181,11 @@ void Preprocess::livox_custom_handler(const custom_msg::msg::LivoxPointcloud::Un
           pl_full[i].curvature = msg->points[i].offset_time /
                                  float(1000000);  // use curvature as time of each laser points, curvature unit: ms
 
+          const double range_squared = pl_full[i].getVector3fMap().squaredNorm();
           if (((abs(pl_full[i].x - pl_full[i - 1].x) > 1e-7)
               || (abs(pl_full[i].y - pl_full[i - 1].y) > 1e-7)
               || (abs(pl_full[i].z - pl_full[i - 1].z) > 1e-7))
-              && (pl_full[i].x * pl_full[i].x + pl_full[i].y * pl_full[i].y + pl_full[i].z * pl_full[i].z > (blind * blind)))
+              && range_squared > blind_squared && range_squared <= max_range_squared)
           {
             pl_surf.push_back(pl_full[i]);
           }
