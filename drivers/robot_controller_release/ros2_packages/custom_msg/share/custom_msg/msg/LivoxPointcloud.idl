@@ -1,0 +1,25 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from custom_msg/msg/LivoxPointcloud.msg
+// generated code does not contain a copyright notice
+
+#include "custom_msg/msg/CustomPoint.idl"
+#include "std_msgs/msg/Header.idl"
+
+module custom_msg {
+  module msg {
+    typedef uint8 uint8__3[3];
+    struct LivoxPointcloud {
+      std_msgs::msg::Header header;
+
+      uint64 timebase;
+
+      uint32 point_num;
+
+      uint8 lidar_id;
+
+      uint8__3 rsvd;
+
+      sequence<custom_msg::msg::CustomPoint> points;
+    };
+  };
+};

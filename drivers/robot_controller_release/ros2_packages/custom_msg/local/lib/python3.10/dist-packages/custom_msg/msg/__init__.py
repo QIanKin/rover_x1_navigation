@@ -1,0 +1,11 @@
+from custom_msg.msg._custom_point import CustomPoint  # noqa: F401
+from custom_msg.msg._detect_command import DetectCommand  # noqa: F401
+from custom_msg.msg._livox_pointcloud import LivoxPointcloud  # noqa: F401
+from custom_msg.msg._media_player import MediaPlayer  # noqa: F401
+from custom_msg.msg._motor_state import MotorState  # noqa: F401
+from custom_msg.msg._object_position import ObjectPosition  # noqa: F401
+from custom_msg.msg._obstacle_detection import ObstacleDetection  # noqa: F401
+from custom_msg.msg._robot_command import RobotCommand  # noqa: F401
+from custom_msg.msg._robot_state import RobotState  # noqa: F401
+from custom_msg.msg._tags_detection import TagsDetection  # noqa: F401
+from custom_msg.msg._template import Template  # noqa: F401

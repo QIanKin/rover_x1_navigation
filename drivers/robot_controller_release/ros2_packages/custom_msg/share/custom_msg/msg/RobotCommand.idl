@@ -1,0 +1,20 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from custom_msg/msg/RobotCommand.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module custom_msg {
+  module msg {
+    typedef float float__12[12];
+    struct RobotCommand {
+      std_msgs::msg::Header header;
+
+      @verbatim (language="comment", text=
+        "0.passive 1.standDown 2.standUp 3.balanceStand 4.walk 5.rl")
+      uint8 target_state;
+
+      float__12 temp;
+    };
+  };
+};

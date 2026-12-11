@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<robot name="leg_mini_hex_v2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+ <xacro:macro name="leg_mini_hex_v2" params="name hip_x hip_y x_sign y_sign" >
+ <xacro:property name="PI" value="3.1415926535897931"/>
+
+ <xacro:if value="${(x_sign == 1)}">
+     <xacro:property name="roty" value="0"/>
+ </xacro:if>
+ <xacro:if value="${(x_sign == -1)}">
+     <xacro:property name="roty" value="${PI}"/>
+ </xacro:if>
+ <xacro:if value="${(y_sign == 1)}">
+     <xacro:property name="rotx" value="0"/>
+ </xacro:if>
+ <xacro:if value="${(y_sign == -1)}">
+     <xacro:property name="rotx" value="${PI}"/>
+ </xacro:if>
+
+ <link name="link_${name}_hip">
+   <inertial>
+     <origin
+       xyz="${-0.00249*x_sign} ${0.00198*y_sign} 0.000018"
+       rpy="0 0 0"/>
+     <mass
+       value="0.506"/>
+     <inertia
+       ixx="162.713E-06"
+       ixy="${-12.71E-06*x_sign*y_sign}"
+       ixz="${0.0E-09*x_sign}"
+       iyy="293.236E-06"
+       iyz="${0.0E-06*y_sign}"
+       izz="258.577E-06"/>
+   </inertial>
+   <visual>
+     <origin
+       xyz="0 0 0"
+       rpy="${rotx} ${roty} 0" />
+     <geometry>
+       <mesh
+         filename="package://mini_hex_v2/meshes/hip.STL" />
+     </geometry>
+     <material name="">
+       <color
+         rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+     </material>
+   </visual>
+ </link>
+<joint name="joint_${name}_abad" type="revolute">
+   <origin xyz="${hip_x} ${hip_y} 0" rpy="0 0 0" />
+   <parent
+     link="link_trunk" />
+   <child
+     link="link_${name}_hip" />
+   <axis
+     xyz="1 0 0" />
+   <limit
+     lower="-2.9845105"
+     upper="2.9845105"
+     effort="0"
+     velocity="0"/>
+ </joint>
+ <link
+   name="link_${name}_thigh">
+   <inertial>
+   <origin
+     xyz="${-0.00615*x_sign} ${-0.01668*y_sign} -0.0405"
+     rpy="0 0 0"/>
+   <mass
+     value="1.094"/>
+   <inertia
+     ixx="6155E-06"
+     ixy="${-105E-06*x_sign*y_sign}"
+     ixz="${450E-06*x_sign}"
+     iyy="6140E-06"
+     iyz="${-724E-06*y_sign}"
+     izz="805E-06"/>
+   </inertial>
+   <visual>
+     <origin
+       xyz="0 0 0"
+       rpy="0 0 0" />
+     <geometry>
+       <xacro:if value="${(y_sign == 1)}">
+       <mesh filename="package://mini_hex_v2/meshes/thigh_left.STL" />
+       </xacro:if>
+       <xacro:if value="${(y_sign == -1)}">
+       <mesh filename="package://mini_hex_v2/meshes/thigh_right.STL" />
+       </xacro:if>
+     </geometry>
+     <material name="">
+       <color
+         rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+     </material>
+   </visual>
+ </link>
+ <joint name="joint_${name}_thigh_pitch" type="revolute">
+   <origin xyz="${0.0*x_sign}  ${0.0893*y_sign} 0.0" rpy="0 0 0" />
+   <parent
+     link="link_${name}_hip" />
+   <child
+     link="link_${name}_thigh" />
+   <axis
+     xyz="0 1 0" />
+   <limit
+     lower="-3.14"
+     upper="3.14"
+     effort="0"
+     velocity="0"/>
+ </joint>
+ <link name="link_${name}_calf">
+   <inertial>
+     <origin
+       xyz="0.00209 0.0 -0.118722"
+       rpy="0 0 0" />
+     <mass
+       value="0.145" />
+     <inertia
+     ixx="1143.834E-06"
+     ixy="0.0E-06"
+     ixz="-41.078E-06"
+     iyy="1165.29E-06"
+     iyz="0.0E-06"
+     izz="34.028E-06" />
+   </inertial>
+   <visual>
+     <origin
+       xyz="0 0 0"
+       rpy="0 0 0" />
+     <geometry>
+       <mesh
+         filename="package://mini_hex_v2/meshes/calf.STL" />
+     </geometry>
+     <material name="">
+       <color
+         rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+     </material>
+   </visual>
+ </link>
+ <joint
+   name="joint_${name}_calf_pitch"
+   type="revolute">
+   <origin xyz="0.0 0.0 -0.22" rpy="0 0 0"/>
+   <parent
+     link="link_${name}_thigh" />
+   <child
+     link="link_${name}_calf" />
+   <axis
+     xyz="0 1 0" />
+   <limit
+     lower="-3.14"
+     upper="3.14"
+     effort="0"
+     velocity="0" />
+ </joint>
+ </xacro:macro>
+</robot>

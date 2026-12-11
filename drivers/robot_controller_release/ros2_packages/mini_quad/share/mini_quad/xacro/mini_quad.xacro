@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<robot name="mini_quad" xmlns:xacro="http://www.ros.org/wiki/xacro">
+<mujoco>
+        <compiler
+        meshdir="../meshes/"
+        balanceinertia="true"
+        discardvisual="false" />
+</mujoco>
+<!--<link
+  name="world">
+</link>-->
+<link name="link_trunk">
+  <inertial>
+    <origin
+      xyz="-0.00775 0.0 0.0"
+      rpy="0 0 0"/>
+    <mass
+      value="7.119" />
+    <inertia
+      ixx="28807.764E-06"
+      ixy="-676.862E-06"
+      ixz="1592.964E-06"
+      iyy="86135.021E-06"
+      iyz="-232.235E-06"
+      izz="100529.859E-06" />
+  </inertial>
+  <visual>
+    <origin
+      xyz="0 0 0"
+      rpy="0 0 0" />
+    <geometry>
+      <mesh
+        filename="package://mini_quad/meshes/trunk.STL" />
+    </geometry>
+    <material name="">
+      <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+    </material>
+  </visual>
+  <visual>
+    <origin
+      xyz="0.29866 0 0.0215"
+      rpy="1.57079 0 1.57079" />
+    <geometry>
+      <mesh
+        filename="package://mini_quad/meshes/Gemini_335.STL" />
+    </geometry>
+    <material name="">
+      <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+    </material>
+  </visual>
+  <visual>
+    <origin
+      xyz="0.22454 0 0.07165"
+      rpy="1.57079 -0.2618 3.1415926" />
+    <geometry>
+      <mesh
+        filename="package://mini_quad/meshes/Livox_mid360.STL" />
+    </geometry>
+    <material name="">
+      <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+    </material>
+  </visual>
+  <collision>
+    <origin rpy="0 0 0" xyz="0 0 0" />
+    <geometry>
+      <box size="0.32 0.18 0.1" />
+    </geometry>
+  </collision>
+</link>
+<!--  <joint
+    name="joint_fixed_world"
+    type="floating">
+    <origin
+      xyz="0 0 0.5"
+      rpy="0 0 0" />
+    <parent
+      link="world" />
+    <child
+      link="link_trunk" />
+  </joint>-->
+  <xacro:include filename="$(find mini_quad)/xacro/leg_mini_quad_collision_complete.xacro"/>
+  <xacro:leg_mini_quad name="front_left"  hip_x="0.206" hip_y="0.05"  x_sign="1" y_sign="1"/>
+  <xacro:leg_mini_quad name="front_right" hip_x="0.206" hip_y="-0.05" x_sign="1" y_sign="-1"/>
+  <xacro:leg_mini_quad name="rear_left"  hip_x="-0.206" hip_y="0.05" x_sign="-1" y_sign="1"/>
+  <xacro:leg_mini_quad name="rear_right" hip_x="-0.206" hip_y="-0.05" x_sign="-1" y_sign="-1"/>
+</robot>

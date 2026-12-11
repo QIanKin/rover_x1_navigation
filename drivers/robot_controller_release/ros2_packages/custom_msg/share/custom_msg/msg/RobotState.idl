@@ -1,0 +1,73 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from custom_msg/msg/RobotState.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module custom_msg {
+  module msg {
+    typedef float float__18[18];
+    typedef float float__8[8];
+    typedef float float__3[3];
+    typedef float float__4[4];
+    typedef float float__2[2];
+    typedef float float__12[12];
+    struct RobotState {
+      std_msgs::msg::Header header;
+
+      uint8 control_cmd;
+
+      float__18 jtau_leg;
+
+      float__18 jvel_leg;
+
+      float__18 jpos_leg;
+
+      float__18 jtau_leg_des;
+
+      float__18 jvel_leg_des;
+
+      float__18 jpos_leg_des;
+
+      float__18 jpower_leg;
+
+      float__18 jpos_cmd_leg;
+
+      float__8 jtau_arm;
+
+      float__8 jvel_arm;
+
+      float__8 jpos_arm;
+
+      float jtau_total;
+
+      float jpower_total;
+
+      float__3 pos_body;
+
+      float__3 vel_body;
+
+      float__3 acc_body;
+
+      float__4 ori_body;
+
+      float__3 omega_body;
+
+      float__3 pos_foot_left;
+
+      float__3 pos_foot_right;
+
+      float__3 vel_foot_left;
+
+      float__3 vel_foot_right;
+
+      float__3 grf_left;
+
+      float__3 grf_right;
+
+      float__2 grf_vertical_filtered;
+
+      float__12 temp;
+    };
+  };
+};

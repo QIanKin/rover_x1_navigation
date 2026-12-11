@@ -1,0 +1,2 @@
+source;share/lidar_topic_validator/environment/ament_prefix_path.sh
+source;share/lidar_topic_validator/environment/path.sh

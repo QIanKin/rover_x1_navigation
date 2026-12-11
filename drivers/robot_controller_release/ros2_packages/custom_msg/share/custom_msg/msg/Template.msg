@@ -1,0 +1,9 @@
+std_msgs/Header header
+int32 int_type_value
+int64 long_type_value
+float32 float_type_value
+float64 double_type_value
+string string_type_value
+bool bool_type_value
+char char_type_value
+uint32 unsignedint_type_value

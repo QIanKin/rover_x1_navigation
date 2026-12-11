@@ -1,0 +1,29 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from custom_msg/msg/Template.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module custom_msg {
+  module msg {
+    struct Template {
+      std_msgs::msg::Header header;
+
+      int32 int_type_value;
+
+      int64 long_type_value;
+
+      float float_type_value;
+
+      double double_type_value;
+
+      string string_type_value;
+
+      boolean bool_type_value;
+
+      uint8 char_type_value;
+
+      uint32 unsignedint_type_value;
+    };
+  };
+};

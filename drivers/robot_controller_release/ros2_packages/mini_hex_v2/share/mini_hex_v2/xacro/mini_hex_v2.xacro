@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<robot name="mini_hex_v2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+<mujoco>
+        <compiler
+        meshdir="../meshes/"
+        balanceinertia="true"
+        discardvisual="false" />
+</mujoco>
+<link
+  name="world">
+</link>
+<link name="link_trunk">
+  <inertial>
+    <origin
+      xyz="0.010889 0.0 0.002427"
+      rpy="0 0 0"/>
+    <mass
+      value="9.659" />
+    <inertia
+      ixx="55062.22E-06"
+      ixy="-36.04E-06"
+      ixz="8679.7E-06"
+      iyy="309879.53E-06"
+      iyz="61.463E-06"
+      izz="335289.14E-06" />
+  </inertial>
+  <visual>
+    <origin
+      xyz="0 0 0"
+      rpy="0 0 0" />
+    <geometry>
+      <mesh
+        filename="package://mini_hex_v2/meshes/trunk.STL" />
+    </geometry>
+    <material name="">
+      <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+    </material>
+  </visual>
+  <collision>
+    <origin
+      xyz="0 0 0"
+      rpy="0 0 0" />
+    <geometry>
+      <box size="0.5 0.1275 0.1"/>
+    </geometry>
+    <material>
+      <color rgba="1.0 0.0 0.0 0.5" />
+    </material>
+  </collision>
+</link>
+  <joint
+    name="joint_fixed_world"
+    type="floating">
+    <origin
+      xyz="0 0 0.5"
+      rpy="0 0 0" />
+    <parent
+      link="world" />
+    <child
+      link="link_trunk" />
+  </joint>
+  <xacro:include filename="$(find mini_hex_v2)/xacro/leg_mini_hex_v2_collision_complete.xacro"/>
+  <xacro:leg_mini_hex_v2 name="front_left"  hip_x="0.3003" hip_y="0.05"  x_sign="1" y_sign="1"/>
+  <xacro:leg_mini_hex_v2 name="front_right" hip_x="0.3003" hip_y="-0.05" x_sign="1" y_sign="-1"/>
+  <xacro:leg_mini_hex_v2 name="mid_left"  hip_x="-0.005" hip_y="0.1275" x_sign="1" y_sign="1"/>
+  <xacro:leg_mini_hex_v2 name="mid_right" hip_x="-0.005" hip_y="-0.1275" x_sign="1" y_sign="-1"/>
+  <xacro:leg_mini_hex_v2 name="rear_left"  hip_x="-0.3003" hip_y="0.05" x_sign="-1" y_sign="1"/>
+  <xacro:leg_mini_hex_v2 name="rear_right" hip_x="-0.3003" hip_y="-0.05" x_sign="-1" y_sign="-1"/>
+
+</robot>

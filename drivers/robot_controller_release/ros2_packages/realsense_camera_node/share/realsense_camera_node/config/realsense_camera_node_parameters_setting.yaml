@@ -1,0 +1,12 @@
+realsense_camera_node:
+  ros__parameters:
+    system_monitor_topic: "system_monitor_defined"
+    camera_image_frame_width: 640
+    camera_image_frame_height: 480
+    camera_image_frame_rate: 30
+    camera_imu_frame_rate: 200
+    robot_base_frame_id: "robot_base_frame_defined"
+    point_cloud_sparse_coffes: 4.0
+    is_compressed_color_image: false
+    is_publish_pointcloud: false
+    is_depth2color: true

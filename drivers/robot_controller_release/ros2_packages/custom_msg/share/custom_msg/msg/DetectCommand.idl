@@ -1,0 +1,17 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from custom_msg/msg/DetectCommand.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module custom_msg {
+  module msg {
+    struct DetectCommand {
+      std_msgs::msg::Header header;
+
+      int8 classid;
+
+      int8 run_mode;
+    };
+  };
+};

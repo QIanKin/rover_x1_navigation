@@ -1,0 +1,19 @@
+{
+  "_comment_0": "Static TF transform: base_frame_id -> lidar frame (child = ROS parameter 'frame_id').",
+  "base_frame_id": "base_link",
+
+  "translation": {
+    "_comment": "translation in meters",
+    "x": -0.06855,
+    "y": 0.0,
+    "z": 0.15548
+  },
+
+  "rotation": {
+    "_comment": "quaternion in xyzw order; identity = [0, 0, 0, 1]",
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.707107,
+    "w": 0.707107
+  }
+}
