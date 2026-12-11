@@ -1,10 +1,9 @@
 #pragma once
 
 #include <Eigen/Core>
-#include <optimizer_io.hpp>
+#include <robot_model/robot_model.hpp>
 #include <utils/poly_traj_utils.hpp>
 #include <memory>
-#include <vector>
 
 namespace local_planner
 {
@@ -54,12 +53,11 @@ struct Cost
     double angular_acceleration = 0;
     double kinematics = 0;
     double spacing = 0;
-    double swarm = 0;
     double total() const
     {
         return smoothness + time + obstacle + obstacle_soft +
             velocity + acceleration + angular_velocity + angular_acceleration +
-            kinematics + spacing + swarm;
+            kinematics + spacing;
     }
 };
 
@@ -69,6 +67,7 @@ struct RoverOptState
 
     int piece_count = 0;
     Eigen::Matrix3Xd sample_points{3, 0};
+    double obstacle_weight_scale = 1.0;
 
     bool stop = false;
     Cost evaluation_cost;

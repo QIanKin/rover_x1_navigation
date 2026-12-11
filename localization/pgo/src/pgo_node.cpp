@@ -4,6 +4,7 @@
 
 #include <builtin_interfaces/msg/time.hpp>
 #include <geometry_msgs/msg/point.hpp>
+#include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <message_filters/subscriber.h>
 #include <message_filters/synchronizer.h>
@@ -24,6 +25,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
@@ -75,20 +77,12 @@ NodeConfig load_config(const std::string &config_path)
     config.map_name = yaml["map_name"].as<std::string>(config.map_name);
     config.pgo.key_pose_delta_deg = yaml["key_pose_delta_deg"].as<double>(config.pgo.key_pose_delta_deg);
     config.pgo.key_pose_delta_trans = yaml["key_pose_delta_trans"].as<double>(config.pgo.key_pose_delta_trans);
-    config.pgo.key_pose_max_interval = yaml["key_pose_max_interval"].as<double>(config.pgo.key_pose_max_interval);
     config.pgo.loop_search_radius = yaml["loop_search_radius"].as<double>(config.pgo.loop_search_radius);
     config.pgo.loop_time_thresh = yaml["loop_time_thresh"].as<double>(config.pgo.loop_time_thresh);
     config.pgo.loop_score_thresh = yaml["loop_score_thresh"].as<double>(config.pgo.loop_score_thresh);
     config.pgo.loop_submap_half_range = yaml["loop_submap_half_range"].as<int>(config.pgo.loop_submap_half_range);
     config.pgo.submap_resolution = yaml["submap_resolution"].as<double>(config.pgo.submap_resolution);
     config.pgo.min_loop_detect_duration = yaml["min_loop_detect_duration"].as<double>(config.pgo.min_loop_detect_duration);
-    config.pgo.icp_max_correspondence_distance = yaml["icp_max_correspondence_distance"].as<double>(config.pgo.icp_max_correspondence_distance);
-    config.pgo.icp_max_iterations = yaml["icp_max_iterations"].as<int>(config.pgo.icp_max_iterations);
-    config.pgo.odom_rotation_variance = yaml["odom_rotation_variance"].as<double>(config.pgo.odom_rotation_variance);
-    config.pgo.odom_translation_variance = yaml["odom_translation_variance"].as<double>(config.pgo.odom_translation_variance);
-    config.pgo.loop_rotation_variance = yaml["loop_rotation_variance"].as<double>(config.pgo.loop_rotation_variance);
-    config.pgo.loop_translation_variance = yaml["loop_translation_variance"].as<double>(config.pgo.loop_translation_variance);
-    config.pgo.loop_huber_k = yaml["loop_huber_k"].as<double>(config.pgo.loop_huber_k);
     return config;
 }
 
@@ -288,10 +282,12 @@ private:
                 try
                 {
                     key_pose_added = m_pgo->addKeyPose(scan);
-                    loop_found = key_pose_added &&
-                        m_pgo->loopPairs().size() > m_last_reported_loop_count;
-                    m_last_reported_loop_count = m_pgo->loopPairs().size();
-                    key_pose_count = m_pgo->keyPoses().size();
+                    if (key_pose_added)
+                    {
+                        loop_found = m_pgo->searchForLoopPairs();
+                        m_pgo->smoothAndUpdate();
+                        key_pose_count = m_pgo->keyPoses().size();
+                    }
                     map_to_odom = m_pgo->mapToOdom(scan.timestamp);
                 }
                 catch (const std::exception &exception)
@@ -316,8 +312,10 @@ private:
 
     builtin_interfaces::msg::Time make_stamp(std::int64_t stamp_nanoseconds) const
     {
-        rclcpp::Time stamp(stamp_nanoseconds, get_clock()->get_clock_type());
-        return stamp.to_msg();
+        builtin_interfaces::msg::Time stamp;
+        stamp.sec = static_cast<std::int32_t>(stamp_nanoseconds / 1000000000LL);
+        stamp.nanosec = static_cast<std::uint32_t>(stamp_nanoseconds % 1000000000LL);
+        return stamp;
     }
 
     void publish_map_to_odom(const gtsam::Pose3 &map_to_odom, std::int64_t stamp_nanoseconds)
@@ -530,7 +528,6 @@ private:
     bool m_stopping = false;
     std::int64_t m_last_queued_stamp_ns = std::numeric_limits<std::int64_t>::min();
     std::mutex m_backend_mutex;
-    std::size_t m_last_reported_loop_count = 0;
     std::thread m_worker;
 
     message_filters::Subscriber<sensor_msgs::msg::PointCloud2> m_cloud_sub;

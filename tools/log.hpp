@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace navapex::poly_traj
+namespace poly_traj
 {
 template <int Dim> class Trajectory;
 std::ostream &operator<<(std::ostream &stream, const Trajectory<3> &value);

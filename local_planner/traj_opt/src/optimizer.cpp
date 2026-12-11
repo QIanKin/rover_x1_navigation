@@ -1,8 +1,9 @@
-#include <diff/diff_optimizer.hpp>
+#include <optimizer/optimizer.hpp>
+#include <esdf/esdf_map_2d.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <limits>
+#include <utility>
 #include <tools/log.hpp>
 #include <utils/lbfgs.hpp>
 
@@ -55,19 +56,10 @@ Rover_Optimizer::Rover_Optimizer(RoverParams params,
                                  : param_(std::move(params))
 {
     state_.input = std::move(input);
-    if (state_.input->robot_)
-    {
-        const auto &limits = state_.input->robot_->limits();
-        param_.max_velocity = std::min(param_.max_velocity, limits.max_linear_velocity);
-        param_.max_acceleration = std::min(param_.max_acceleration, limits.max_linear_acceleration);
-        param_.max_angular_velocity = std::min(param_.max_angular_velocity, limits.max_angular_velocity);
-        param_.max_angular_acceleration = std::min(param_.max_angular_acceleration,
-                                                   limits.max_angular_acceleration);
-    }
-    LOGD(OPTIMIZER_TAG) << "create diff_optimizer success";
+    LOGD(OPTIMIZER_TAG) << "create rover_optimizer success";
 }
 
-const DiffParams &Rover_Optimizer::param() const
+const RoverParams &Rover_Optimizer::param() const
 {
     return param_;
 }
@@ -76,19 +68,18 @@ OptimizerResult Rover_Optimizer::optimize()
 {
     auto start = std::chrono::steady_clock::now();
     OptimizerResult result;
-    LOGD(OPTIMIZER_TAG) << "optimize start robot_id=" << state_.input->robot_id;
+    LOGD(OPTIMIZER_TAG) << "optimize start";
     if (initializePlanning() && runOptimization())
     {
         result.trajectory = minco_.getTraj();
         result.success = true;
-        LOGI(OPTIMIZER_TAG) << "optimize success robot_id=" << state_.input->robot_id
+        LOGI(OPTIMIZER_TAG) << "optimize success"
                             << " cost=" << state_.evaluation_cost.total()
                             << " elapsed_ms=" << elapsedMs(start);
-        LOG_TRAJECTORY(OPTIMIZER_TAG) << "trajectory robot_id=" << state_.input->robot_id
-                                      << " start_time=" << state_.input->start_time << " trajectory_axes=x,y,yaw "
+        LOG_TRAJECTORY(OPTIMIZER_TAG) << "trajectory_axes=x,y,yaw "
                                       << result.trajectory;
     }else{
-        LOGW(OPTIMIZER_TAG) << "optimize failed robot_id=" << state_.input->robot_id
+        LOGW(OPTIMIZER_TAG) << "optimize failed"
                             << " elapsed_ms=" << elapsedMs(start);
     }
     return result;
@@ -97,27 +88,9 @@ OptimizerResult Rover_Optimizer::optimize()
 bool Rover_Optimizer::initializePlanning()
 {
     const auto &input = *state_.input;
-    state_.swarm_weight = param_.weight_swarm;
     state_.piece_count = static_cast<int>(input.durations.size());
-    state_.min_swarm_dist_sq.resize(input.neighbors.size());
+    state_.obstacle_weight_scale = 1.0;
     state_.sample_points.resize(3, state_.piece_count * param_.integration_intervals + 1);
-
-    // double clearance = 0;
-    // // 检查起点终点是否位于障碍物内
-    // Pose2D start{input.start.q.x(), input.start.q.y(), input.start.q.z()};
-    // input.robot_->clearance(start, *input.esdf, clearance);
-    // if (clearance < 0)
-    // {
-    //     LOGW(OPTIMIZER_TAG) << "start in collision or outside esdf";
-    //     return false;
-    // }
-    // Pose2D goal{input.goal.q.x(), input.goal.q.y(), input.goal.q.z()};
-    // input.robot_->clearance(goal, *input.esdf, clearance);
-    // if (clearance < 0)
-    // {
-    //     LOGW(OPTIMIZER_TAG) << "goal in collision or outside esdf";
-    //     return false;
-    // }
 
     // 1.1 生成初始轨迹
     minco_.reset(input.start.matrix(), input.goal.matrix(), state_.piece_count);
@@ -158,36 +131,19 @@ bool Rover_Optimizer::runOptimization()
                             << " angular_velocity=" << state_.evaluation_cost.angular_velocity
                             << " angular_acceleration=" << state_.evaluation_cost.angular_acceleration
                             << " kinematics=" << state_.evaluation_cost.kinematics
-                            << " spacing=" << state_.evaluation_cost.spacing
-                            << " swarm=" << state_.evaluation_cost.swarm;
+                            << " spacing=" << state_.evaluation_cost.spacing;
 
         // 2.3 优化结束检查轨迹
-        bool swarm_safe = true;
-        for (std::size_t i = 0; i < state_.input->neighbors.size(); ++i)
-        {
-            const auto &neighbor = state_.input->neighbors[i];
-            if (neighbor.robot_id < 0 || neighbor.robot_id == state_.input->robot_id)
-                continue;
-            double clearance = param_.swarm_validation_scale * 
-                (state_.input->robot_->radius() + neighbor.clearance + param_.swarm_clearance);
-            if (state_.min_swarm_dist_sq[i] < clearance * clearance)
-            {
-                LOGW(OPTIMIZER_TAG) << "swarm collision robot_id=" << neighbor.robot_id;
-                swarm_safe = false;
-                break;
-            }
-        }
-        if (!swarm_safe)
-            state_.swarm_weight *= 2;
-        else if (CheckTrajectory())     // check dynamic feasible and static collision
-        {
+        if (CheckTrajectory())
             return true;
-        }
 
-        // 2.4 检查失败尝试重启
+        // 2.4 检查失败后加倍 ESDF 硬、软避障权重，使用当前解重试。
         if (attempt + 1 < param_.max_attempts)
+        {
+            state_.obstacle_weight_scale *= 2.0;
             LOGD(OPTIMIZER_TAG) << "solver retry attempt=" << attempt + 1
-                                << " swarm_weight=" << state_.swarm_weight;
+                                << " obstacle_weight_scale=" << state_.obstacle_weight_scale;
+        }
     }
     return false;
 }
@@ -255,8 +211,6 @@ bool Rover_Optimizer::evaluateCost(Eigen::Ref<const Eigen::VectorXd> variables,
                                   Eigen::Ref<Eigen::VectorXd> gradient)
 {
     state_.evaluation_cost = {};
-    std::fill(state_.min_swarm_dist_sq.begin(), state_.min_swarm_dist_sq.end(),
-              std::numeric_limits<double>::infinity());
 
     // 2.2.1 新变量更新minco轨迹
     if (!decodeVariables(variables))
@@ -309,8 +263,8 @@ void Rover_Optimizer::addPenaltyCosts(Eigen::VectorXd &time_gradient)
 {
     const auto &coefficients = minco_.get_b();
     int K = param_.integration_intervals;
-    int check_end = checkEnd();
-    double elapsed = 0;
+    const double obstacle_weight = param_.weight_obstacle * state_.obstacle_weight_scale;
+    const double obstacle_soft_weight = param_.weight_obstacle_soft * state_.obstacle_weight_scale;
 
     for (int i = 0; i < state_.piece_count; ++i)
     {
@@ -336,64 +290,32 @@ void Rover_Optimizer::addPenaltyCosts(Eigen::VectorXd &time_gradient)
             Eigen::Vector3d gv = Eigen::Vector3d::Zero();
             Eigen::Vector3d ga = Eigen::Vector3d::Zero();
             double integrand = 0;
-            double explicit_time = 0;
 
             //静态避障
             if (i * K + j > 0)
             {
-                double clearance = 0;
-                Eigen::Vector3d gradient;
-                state_.input->robot_->clearanceSmooth(
-                    {p.x(), p.y(), p.z()}, *state_.input->esdf, clearance, gradient);
-                double hard = param_.collision_clearance - clearance;
-                double soft = param_.collision_soft_clearance - clearance;
-                if (hard > 0)
+                std::array<double, RobotModel::kCircleCount> distances;
+                std::array<Eigen::Vector3d, RobotModel::kCircleCount> gradients;
+                state_.input->robot_->clearanceSmooth(p, *state_.input->esdf, distances, gradients);
+                for (std::size_t circle = 0; circle < RobotModel::kCircleCount; ++circle)
                 {
-                    double f = param_.weight_obstacle * hard * hard * hard;
-                    state_.evaluation_cost.obstacle += w * h * f;
-                    integrand += f;
-                    gp -= 3 * param_.weight_obstacle * hard * hard * gradient;
-                }
-                if (soft > 0)
-                {
-                    double r = param_.collision_soft_scale;
-                    double q = std::sqrt(1 + soft * soft / (r * r));
-                    double f = param_.weight_obstacle_soft * r * r * (q - 1);
-                    state_.evaluation_cost.obstacle_soft += w * h * f;
-                    integrand += f;
-                    gp -= param_.weight_obstacle_soft * soft / q * gradient;
-                }
-            }
-
-            //集群避障
-            if (i * K + j > 0)
-            {
-                for(std::size_t neighbor_index = 0; neighbor_index < state_.input->neighbors.size(); ++neighbor_index)
-                {
-                    const auto &n = state_.input->neighbors[neighbor_index];
-                    if(n.robot_id < 0 || n.robot_id == state_.input->robot_id)
-                        continue;
-
-                    Eigen::Vector3d np;
-                    Eigen::Vector3d nv;
-                    neighborState(n, (state_.input->start_time - n.start_time) + elapsed + t, np, nv);
-                    Eigen::Vector2d diff = (p - np).head<2>();
-                    double safe = param_.swarm_penalty_scale * (state_.input->robot_->radius() + n.clearance + param_.swarm_clearance);
-                    double distance_squared = diff.squaredNorm();
-                    if (i * K + j <= check_end)
-                        state_.min_swarm_dist_sq[neighbor_index] = std::min(state_.min_swarm_dist_sq[neighbor_index], distance_squared);
-                    double violation = safe * safe - distance_squared;
-                    if (violation > 0)
+                    double hard = param_.collision_clearance - distances[circle];
+                    double soft = param_.collision_soft_clearance - distances[circle];
+                    if (hard > 0)
                     {
-                        double f = state_.swarm_weight * violation * violation * violation;
-                        Eigen::Vector2d g = -6 * state_.swarm_weight * violation * violation * diff;
-                        state_.evaluation_cost.swarm += w * h * f;
+                        double f = obstacle_weight * hard * hard * hard;
+                        state_.evaluation_cost.obstacle += w * h * f;
                         integrand += f;
-                        gp.head<2>() += g;
-                        double previous = -g.dot(nv.head<2>());
-                        explicit_time += previous;
-                        if (i > 0)
-                            time_gradient.head(i).array() += w * h * previous;
+                        gp -= 3 * obstacle_weight * hard * hard * gradients[circle];
+                    }
+                    if (soft > 0)
+                    {
+                        double r = param_.collision_soft_scale;
+                        double q = std::sqrt(1 + soft * soft / (r * r));
+                        double f = obstacle_soft_weight * r * r * (q - 1);
+                        state_.evaluation_cost.obstacle_soft += w * h * f;
+                        integrand += f;
+                        gp -= obstacle_soft_weight * soft / q * gradients[circle];
                     }
                 }
             }
@@ -434,9 +356,8 @@ void Rover_Optimizer::addPenaltyCosts(Eigen::VectorXd &time_gradient)
             minco_.get_gdC().block<6, 3>(6 * i, 0) += w * h *
                 (b0 * gp.transpose() + b1 * gv.transpose() + b2 * ga.transpose());
             time_gradient[i] += w * (integrand / K +
-                    h * alpha * (gp.dot(v) + gv.dot(a) + ga.dot(jer) + explicit_time));
+                    h * alpha * (gp.dot(v) + gv.dot(a) + ga.dot(jer)));
         }
-        elapsed += minco_.get_T1()[i];
     }
 }
 
@@ -461,7 +382,8 @@ void Rover_Optimizer::addSpacingCost(Eigen::VectorXd &time_gradient)
         {
             double alpha = double(j) / K;
             double t = alpha * minco_.get_T1()[i];
-            double w = (j == 0 || j == K) ? 0.5 : 1;
+            // 内部连接点由相邻两段各回传一半，整条轨迹的端点回传完整梯度。
+            double w = ((j == 0 && i > 0) || (j == K && i + 1 < state_.piece_count)) ? 0.5 : 1.0;
             Eigen::Vector3d g = sample_gradient.col(i * K + j);
             Eigen::Vector3d v = coefficients.block<6, 3>(6 * i, 0).transpose() * basis(t, 1);
             minco_.get_gdC().block<6, 3>(6 * i, 0) += w * basis(t) * g.transpose();
@@ -512,16 +434,17 @@ bool Rover_Optimizer::CheckTrajectory()
 
     for (double time = 0;;)
     {
-        double clearance = 0;
+        std::array<double, RobotModel::kCircleCount> distances;
         Eigen::Vector3d position = tr.getPos(time);
-        robot->clearance({position.x(), position.y(), position.z()}, *state_.input->esdf, clearance);
-        if (clearance < 0)
+        robot->clearance(position, *state_.input->esdf, distances);
+        if (std::any_of(distances.begin(), distances.end(),
+                        [](double distance) { return distance < 0; }))
         {
             LOGW(OPTIMIZER_TAG) << "trajectory collision"
                                 << " time=" << time << " duration=" << duration
                                 << " check_duration=" << check_duration
                                 << " position=" << position.transpose()
-                                << " clearance=" << clearance;
+                                << " clearance=" << *std::min_element(distances.begin(), distances.end());
             return false;
         }
         Eigen::Vector3d v = tr.getVel(time);
@@ -568,4 +491,4 @@ int Rover_Optimizer::checkEnd() const
     return state_.input->touches_goal ? last : last - (last - 1) / 2;
 }
 
-} // namespace navapex::traj_opt
+} // namespace local_planner

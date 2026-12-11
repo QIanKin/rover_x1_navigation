@@ -1,7 +1,5 @@
 #pragma once
 
-#include <nlohmann/json.hpp>
-
 namespace local_planner
 {
 
@@ -25,7 +23,6 @@ struct RoverParams
     double weight_time = 10;
     double weight_obstacle = 10000;
     double weight_obstacle_soft = 5000;
-    double weight_swarm = 10000;
     double weight_smoothness = 1;
     double weight_feasibility = 10000;
     double weight_sqrvariance = 10000;
@@ -42,11 +39,6 @@ struct RoverParams
     double max_angular_velocity = 1.0;
     double max_angular_acceleration = 1.0;
 
-    // 多机器人避障
-    double swarm_clearance = 0.15;
-    double swarm_penalty_scale = 1.5;
-    double swarm_validation_scale = 1.25;
-
     // 轨迹验收容差
     double velocity_tolerance = 1.0;
     double acceleration_tolerance = 1.0;
@@ -56,8 +48,8 @@ struct RoverParams
     // 分段采样点
     int integration_intervals = 5;
     
-    // 校验失败后尝试次数
+    // 总求解次数，包含首次求解。
     int max_attempts = 3;
 };
 
-} //namespace rover::optimizer
+} // namespace local_planner

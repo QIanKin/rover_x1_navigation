@@ -1,8 +1,7 @@
 #pragma once
 
-#include <diff/diff_types.hpp>
-#include <optimizer/base_optimizer.hpp>
-#include <params/diff_params.hpp>
+#include <optimizer/optimizer_types.hpp>
+#include <params/optimizer_params.hpp>
 
 namespace local_planner
 {
@@ -10,12 +9,12 @@ class Rover_Optimizer
 {
 public:
     Rover_Optimizer(RoverParams param, std::shared_ptr<const OptimizerInput> input);
-    Rover_Optimizer(const Diff_Optimizer &) = delete;
+    Rover_Optimizer(const Rover_Optimizer &) = delete;
     Rover_Optimizer &operator=(const Rover_Optimizer &) = delete;
 
-    OptimizerResult optimize() override;
+    OptimizerResult optimize();
 
-    const RoverParams &param() const override;
+    const RoverParams &param() const;
 
 private:
     bool initializePlanning();
@@ -31,7 +30,7 @@ private:
 
     void addJerkCost(Eigen::VectorXd &time_gradient);
 
-    void addPenaltyCosts(Eigen::VectorXd &time_gradient); // 包括避障 集群避障 运动学可行性
+    void addPenaltyCosts(Eigen::VectorXd &time_gradient); // 包括避障、运动学可行性
 
     void addSpacingCost(Eigen::VectorXd &time_gradient);
 
@@ -47,9 +46,9 @@ private:
     static double costFunctionCallback(void *instance, const double *variables, double *gradient, int size);
     static int progressCallback(void *instance, const double *, const double *, double, double, double, double, int, int, int);
 
-    DiffParams param_;
-    DiffPlanningState state_;
+    RoverParams param_;
+    RoverOptState state_;
 
     poly_traj::MinJerkOpt<3> minco_;
 };
-} // namespace navapex::traj_opt
+} // namespace local_planner

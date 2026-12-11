@@ -1422,4 +1422,4 @@ namespace poly_traj
         EIGEN_MAKE_ALIGNED_OPERATOR_NEW
     };
 
-} // namespace navapex::poly_traj
+} // namespace poly_traj

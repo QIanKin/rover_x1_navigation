@@ -12,10 +12,15 @@
 #include <limits>
 
 SimplePGO::SimplePGO(const PGOConfig &config)
-: m_config(config), m_isam2(std::make_shared<gtsam::ISAM2>())
+: m_config(config), m_map_to_odom(gtsam::Pose3())
 {
-    m_icp.setMaximumIterations(m_config.icp_max_iterations);
-    m_icp.setMaxCorrespondenceDistance(m_config.icp_max_correspondence_distance);
+    gtsam::ISAM2Params isam2_params;
+    isam2_params.relinearizeThreshold = 0.01;
+    isam2_params.relinearizeSkip = 1;
+    m_isam2 = std::make_shared<gtsam::ISAM2>(isam2_params);
+
+    m_icp.setMaximumIterations(50);
+    m_icp.setMaxCorrespondenceDistance(10.0);
     m_icp.setTransformationEpsilon(1e-6);
     m_icp.setEuclideanFitnessEpsilon(1e-6);
     m_icp.setRANSACIterations(0);
@@ -36,10 +41,8 @@ bool SimplePGO::isKeyPose(const gtsam::Pose3 &pose, double timestamp) const
         * 180.0 / M_PI;
     const bool moved_enough = translation_delta >= m_config.key_pose_delta_trans;
     const bool rotated_enough = rotation_delta >= m_config.key_pose_delta_deg;
-    const bool waited_long_enough = m_config.key_pose_max_interval > 0.0 &&
-        timestamp - last_key_pose.scan.timestamp >= m_config.key_pose_max_interval;
-
-    return moved_enough || rotated_enough || waited_long_enough;
+    (void)timestamp;
+    return moved_enough || rotated_enough;
 }
 
 bool SimplePGO::addKeyPose(const CloudWithPose &scan)
@@ -59,13 +62,12 @@ bool SimplePGO::addKeyPose(const CloudWithPose &scan)
     record.odom_pose = scan.odom_pose;
     record.timestamp = scan.timestamp;
     const std::size_t graph_index = m_key_poses.size();
-    const gtsam::Pose3 initial_pose = scan.odom_pose;
+    const gtsam::Pose3 initial_pose = m_map_to_odom.compose(scan.odom_pose);
     m_initial_values.insert(graph_index, initial_pose);
 
     if (graph_index == 0)
     {
-        const gtsam::Vector6 prior_variances =
-            (gtsam::Vector6() << 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8).finished();
+        const gtsam::Vector6 prior_variances = gtsam::Vector6::Ones() * 1e-12;
         m_graph.add(gtsam::PriorFactor<gtsam::Pose3>(
             graph_index, initial_pose,
             gtsam::noiseModel::Diagonal::Variances(prior_variances)));
@@ -76,12 +78,8 @@ bool SimplePGO::addKeyPose(const CloudWithPose &scan)
             m_key_poses.back().local_pose.between(scan.odom_pose);
         const gtsam::Vector6 odom_variances =
             (gtsam::Vector6() <<
-                m_config.odom_rotation_variance,
-                m_config.odom_rotation_variance,
-                m_config.odom_rotation_variance,
-                m_config.odom_translation_variance,
-                m_config.odom_translation_variance,
-                m_config.odom_translation_variance).finished();
+                1e-6, 1e-6, 1e-6,
+                1e-4, 1e-4, 1e-6).finished();
         m_graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
             graph_index - 1, graph_index, relative_odom,
             gtsam::noiseModel::Diagonal::Variances(odom_variances)));
@@ -94,28 +92,7 @@ bool SimplePGO::addKeyPose(const CloudWithPose &scan)
     key_pose.global_pose = initial_pose;
     m_key_poses.push_back(key_pose);
 
-    optimize();
-    searchForLoopPairs();
     return true;
-}
-
-void SimplePGO::optimize()
-{
-    if (m_graph.empty())
-    {
-        return;
-    }
-
-    m_isam2->update(m_graph, m_initial_values);
-    m_isam2->update();
-    m_graph.resize(0);
-    m_initial_values.clear();
-
-    const gtsam::Values estimates = m_isam2->calculateBestEstimate();
-    for (KeyPoseWithCloud &key_pose : m_key_poses)
-    {
-        key_pose.global_pose = estimates.at<gtsam::Pose3>(key_pose.graph_index);
-    }
 }
 
 CloudType::Ptr SimplePGO::transformAndDownsample(
@@ -225,139 +202,96 @@ bool SimplePGO::searchForLoopPairs()
         query, m_config.loop_search_radius,
         candidate_indices, candidate_distances);
 
-    std::vector<std::pair<float, std::size_t>> candidates;
+    int loop_index = -1;
     for (std::size_t index = 0; index < candidate_indices.size(); ++index)
     {
         const std::size_t candidate = static_cast<std::size_t>(candidate_indices[index]);
         const double elapsed = std::abs(
             current.scan.timestamp - m_key_poses[candidate].scan.timestamp);
-        if (elapsed < m_config.loop_time_thresh)
+        if (elapsed > m_config.loop_time_thresh)
         {
-            continue;
-        }
-
-        const bool already_connected = std::any_of(
-            m_loop_pairs.begin(), m_loop_pairs.end(),
-            [candidate, this](const auto &pair)
-            {
-                return pair.first == candidate &&
-                    pair.second == m_key_poses.size() - 1;
-            });
-        if (!already_connected)
-        {
-            candidates.emplace_back(candidate_distances[index], candidate);
+            loop_index = static_cast<int>(candidate);
+            break;
         }
     }
 
-    std::sort(candidates.begin(), candidates.end());
+    if (loop_index < 0)
+    {
+        return false;
+    }
+
     CloudType::Ptr source = transformAndDownsample(
         current.scan.body_cloud, current.global_pose);
-
-    for (const auto &candidate : candidates)
+    CloudType::Ptr target = buildSubMap(static_cast<std::size_t>(loop_index));
+    if (source->empty() || target->empty())
     {
-        CloudType::Ptr target = buildSubMap(candidate.second);
-        if (source->empty() || target->empty())
-        {
-            continue;
-        }
-
-        CloudType aligned;
-        m_icp.setInputSource(source);
-        m_icp.setInputTarget(target);
-        m_icp.align(aligned);
-        const double score = m_icp.getFitnessScore();
-        if (!m_icp.hasConverged() || !std::isfinite(score) ||
-            score > m_config.loop_score_thresh)
-        {
-            continue;
-        }
-
-        const Eigen::Matrix4f correction = m_icp.getFinalTransformation();
-        const gtsam::Pose3 icp_correction(
-            gtsam::Rot3(correction.block<3, 3>(0, 0).cast<double>()),
-            gtsam::Point3(
-                correction(0, 3), correction(1, 3), correction(2, 3)));
-        const gtsam::Pose3 corrected_current = icp_correction * current.global_pose;
-        const gtsam::Pose3 loop_measurement =
-            m_key_poses[candidate.second].global_pose.between(corrected_current);
-
-        const gtsam::Vector6 loop_variances =
-            (gtsam::Vector6() <<
-                m_config.loop_rotation_variance,
-                m_config.loop_rotation_variance,
-                m_config.loop_rotation_variance,
-                m_config.loop_translation_variance,
-                m_config.loop_translation_variance,
-                m_config.loop_translation_variance).finished();
-        const auto diagonal_model =
-            gtsam::noiseModel::Diagonal::Variances(loop_variances);
-        const auto robust_model = gtsam::noiseModel::Robust::Create(
-            gtsam::noiseModel::mEstimator::Huber::Create(m_config.loop_huber_k),
-            diagonal_model);
-
-        const std::size_t current_index = m_key_poses.size() - 1;
-        m_graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
-            candidate.second, current_index, loop_measurement, robust_model));
-        m_loop_pairs.emplace_back(candidate.second, current_index);
-        optimize();
-        return true;
+        return false;
     }
 
-    return false;
+    CloudType aligned;
+    m_icp.setInputSource(source);
+    m_icp.setInputTarget(target);
+    m_icp.align(aligned);
+    const double score = m_icp.getFitnessScore();
+    if (!m_icp.hasConverged() || !std::isfinite(score) ||
+        score > m_config.loop_score_thresh)
+    {
+        return false;
+    }
+
+    const Eigen::Matrix4f correction = m_icp.getFinalTransformation();
+    const gtsam::Pose3 icp_correction(
+        gtsam::Rot3(correction.block<3, 3>(0, 0).cast<double>()),
+        gtsam::Point3(correction(0, 3), correction(1, 3), correction(2, 3)));
+    const gtsam::Pose3 corrected_current = icp_correction * current.global_pose;
+    const gtsam::Pose3 loop_measurement =
+        m_key_poses[static_cast<std::size_t>(loop_index)].global_pose.between(corrected_current);
+
+    const auto loop_noise = gtsam::noiseModel::Diagonal::Variances(
+        gtsam::Vector6::Ones() * score);
+    const std::size_t current_index = m_key_poses.size() - 1;
+    m_graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
+        static_cast<std::size_t>(loop_index), current_index,
+        loop_measurement, loop_noise));
+    m_loop_pairs.emplace_back(static_cast<std::size_t>(loop_index), current_index);
+    m_loop_pending = true;
+    return true;
 }
 
-gtsam::Pose3 SimplePGO::correctionAt(double timestamp) const
+void SimplePGO::smoothAndUpdate()
 {
-    if (m_key_poses.empty())
+    if (m_graph.empty())
     {
-        return gtsam::Pose3();
+        return;
     }
 
-    auto correction_for = [](const KeyPoseWithCloud &key_pose)
+    const bool has_loop = m_loop_pending;
+    m_isam2->update(m_graph, m_initial_values);
+    m_isam2->update();
+    if (has_loop)
     {
-        return key_pose.global_pose.compose(key_pose.local_pose.inverse());
-    };
-
-    if (timestamp <= m_key_poses.front().scan.timestamp)
-    {
-        return correction_for(m_key_poses.front());
-    }
-    if (timestamp >= m_key_poses.back().scan.timestamp)
-    {
-        return correction_for(m_key_poses.back());
+        m_isam2->update();
+        m_isam2->update();
+        m_isam2->update();
+        m_isam2->update();
     }
 
-    const auto upper = std::upper_bound(
-        m_key_poses.begin(), m_key_poses.end(), timestamp,
-        [](double time, const KeyPoseWithCloud &key_pose)
-        {
-            return time < key_pose.scan.timestamp;
-        });
-    const KeyPoseWithCloud &after = *upper;
-    const KeyPoseWithCloud &before = *(upper - 1);
-    const double duration = after.scan.timestamp - before.scan.timestamp;
-    const double alpha = duration > 0.0
-        ? (timestamp - before.scan.timestamp) / duration
-        : 0.0;
+    m_graph.resize(0);
+    m_initial_values.clear();
+    m_loop_pending = false;
 
-    const gtsam::Pose3 before_correction = correction_for(before);
-    const gtsam::Pose3 after_correction = correction_for(after);
-    const Eigen::Quaterniond before_rotation(
-        before_correction.rotation().matrix());
-    const Eigen::Quaterniond after_rotation(
-        after_correction.rotation().matrix());
-    const Eigen::Quaterniond interpolated_rotation =
-        before_rotation.slerp(alpha, after_rotation).normalized();
-    const gtsam::Point3 interpolated_translation =
-        (1.0 - alpha) * before_correction.translation() +
-        alpha * after_correction.translation();
+    const gtsam::Values estimates = m_isam2->calculateBestEstimate();
+    for (KeyPoseWithCloud &key_pose : m_key_poses)
+    {
+        key_pose.global_pose = estimates.at<gtsam::Pose3>(key_pose.graph_index);
+    }
 
-    return gtsam::Pose3(
-        gtsam::Rot3(interpolated_rotation.toRotationMatrix()),
-        interpolated_translation);
+    const KeyPoseWithCloud &last_key_pose = m_key_poses.back();
+    m_map_to_odom = last_key_pose.global_pose.compose(last_key_pose.local_pose.inverse());
 }
 
 gtsam::Pose3 SimplePGO::mapToOdom(double timestamp) const
 {
-    return correctionAt(timestamp);
+    (void)timestamp;
+    return m_map_to_odom;
 }

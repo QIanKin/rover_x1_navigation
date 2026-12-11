@@ -511,7 +511,7 @@ LogLine::~LogLine() noexcept
 
 } // namespace navapex::planner_tools
 
-namespace navapex::poly_traj
+namespace poly_traj
 {
 std::ostream &operator<<(std::ostream &stream, const Trajectory<3> &value)
 {
@@ -535,4 +535,4 @@ std::ostream &operator<<(std::ostream &stream, const Trajectory<3> &value)
     }
     return stream;
 }
-} // namespace navapex::poly_traj
+} // namespace poly_traj
