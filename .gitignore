@@ -5,3 +5,4 @@ reference_project/
 .vscode/
 test/
 AGENTS.md
+__pycache__/
