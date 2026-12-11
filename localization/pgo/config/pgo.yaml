@@ -1,0 +1,26 @@
+cloud_topic: /cloud_registered_body
+odom_topic: /Odometry
+map_frame: map
+odom_frame: odom
+body_frame: body
+
+key_pose_delta_deg: 10.0
+key_pose_delta_trans: 0.5
+key_pose_max_interval: 0.0
+loop_search_radius: 2.0
+loop_time_thresh: 60.0
+loop_score_thresh: 0.15
+loop_submap_half_range: 5
+submap_resolution: 0.1
+min_loop_detect_duration: 5.0
+icp_max_correspondence_distance: 2.0
+icp_max_iterations: 50
+
+odom_rotation_variance: 0.0001
+odom_translation_variance: 0.001
+loop_rotation_variance: 0.01
+loop_translation_variance: 0.05
+loop_huber_k: 1.0
+
+map_dir: /home/robot/rover_x1_navigation/localization/data/map
+map_name: map.pcd

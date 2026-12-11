@@ -49,10 +49,8 @@
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <pcl/filters/voxel_grid.h>
-#include <pcl/io/pcd_io.h>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <sensor_msgs/msg/imu.hpp>
-#include <std_srvs/srv/trigger.hpp>
 #include <tf2_ros/transform_broadcaster.h>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
@@ -74,7 +72,7 @@ double time_diff_lidar_to_imu = 0.0;
 mutex mtx_buffer;
 condition_variable sig_buffer;
 
-string map_file_path, lid_topic, imu_topic;
+string lid_topic, imu_topic;
 
 double res_mean_last = 0.05, total_residual = 0.0;
 double last_timestamp_lidar = 0, last_timestamp_imu = -1.0;
@@ -434,8 +432,6 @@ void map_incremental()
     ikdtree.Add_Points(PointNoNeedDownsample, false);
 }
 
-PointCloudXYZI::Ptr global_map_cloud(new PointCloudXYZI());
-
 PointCloudXYZI::Ptr transform_cloud_to_world(const PointCloudXYZI::Ptr &cloud_body)
 {
     PointCloudXYZI::Ptr cloud_world(new PointCloudXYZI(cloud_body->size(), 1));
@@ -452,11 +448,6 @@ PointCloudXYZI::Ptr create_registered_cloud()
 {
     PointCloudXYZI::Ptr cloud_body(dense_pub_en ? feats_undistort : feats_down_body);
     return transform_cloud_to_world(cloud_body);
-}
-
-void accumulate_global_map(const PointCloudXYZI::Ptr &cloud_world)
-{
-    *global_map_cloud += *cloud_world;
 }
 
 void publish_frame_world(
@@ -689,7 +680,6 @@ public:
         this->declare_parameter<bool>("publish.dense_publish_en", true);
         this->declare_parameter<bool>("publish.scan_bodyframe_pub_en", true);
         this->declare_parameter<int>("max_iteration", 4);
-        this->declare_parameter<string>("map_file_path", "");
         this->declare_parameter<string>("common.lid_topic", "/livox_Lidar_node/xyz/pointcloud");
         this->declare_parameter<string>("common.imu_topic", "/livox_Lidar_node/imu/raw_data");
         this->declare_parameter<bool>("common.time_sync_en", false);
@@ -721,7 +711,6 @@ public:
         this->get_parameter_or<bool>("publish.dense_publish_en", dense_pub_en, true);
         this->get_parameter_or<bool>("publish.scan_bodyframe_pub_en", scan_body_pub_en, true);
         this->get_parameter_or<int>("max_iteration", NUM_MAX_ITERATIONS, 4);
-        this->get_parameter_or<string>("map_file_path", map_file_path, "");
         this->get_parameter("common.lid_topic", lid_topic);
         this->get_parameter("common.imu_topic", imu_topic);
         this->get_parameter_or<bool>("common.time_sync_en", time_sync_en, false);
@@ -795,8 +784,6 @@ public:
         //------------------------------------------------------------------------------------------------------
         auto period_ms = std::chrono::milliseconds(static_cast<int64_t>(1000.0 / 100.0));
         timer_ = rclcpp::create_timer(this, this->get_clock(), period_ms, std::bind(&LaserMappingNode::timer_callback, this));
-
-        map_save_srv_ = this->create_service<std_srvs::srv::Trigger>("map_save", std::bind(&LaserMappingNode::map_save_callback, this, std::placeholders::_1, std::placeholders::_2));
 
         RCLCPP_INFO(this->get_logger(), "Node init finished.");
     }
@@ -886,7 +873,6 @@ private:
             /*** add the feature points to map kdtree ***/
             map_incremental();
             PointCloudXYZI::Ptr registered_cloud = create_registered_cloud();
-            accumulate_global_map(registered_cloud);
             
             /******* Publish points *******/
             if (path_en)                         publish_path(pubPath_);
@@ -894,30 +880,6 @@ private:
             if (scan_pub_en && scan_body_pub_en) publish_frame_body(pubLaserCloudFull_body_);
             if (effect_pub_en) publish_effect_world(pubLaserCloudEffect_);
         }
-    }
-
-    void map_save_callback(std_srvs::srv::Trigger::Request::ConstSharedPtr req, std_srvs::srv::Trigger::Response::SharedPtr res)
-    {
-        RCLCPP_INFO(this->get_logger(), "Saving map to %s...", map_file_path.c_str());
-        if (global_map_cloud->empty())
-        {
-            res->success = false;
-            res->message = "No map points are available.";
-            return;
-        }
-
-        const int save_result = pcl::io::savePCDFileBinary(map_file_path, *global_map_cloud);
-        if (save_result < 0)
-        {
-            res->success = false;
-            res->message = "Failed to write map to " + map_file_path;
-            RCLCPP_ERROR(this->get_logger(), "%s", res->message.c_str());
-            return;
-        }
-
-        res->success = true;
-        res->message = "Map saved to " + map_file_path;
-        RCLCPP_INFO(this->get_logger(), "%s", res->message.c_str());
     }
 
 private:
@@ -932,8 +894,6 @@ private:
 
     std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
     rclcpp::TimerBase::SharedPtr timer_;
-    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr map_save_srv_;
-
     bool effect_pub_en = false;
     int effect_feat_num = 0;
     double deltaT, deltaR;

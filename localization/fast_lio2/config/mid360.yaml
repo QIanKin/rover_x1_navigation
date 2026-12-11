@@ -6,8 +6,6 @@
         filter_size_surf: 0.3
         filter_size_map: 0.3
         cube_side_length: 15.0
-        map_file_path: "/home/robot/rover_x1_navigation/localization/data/map/map.pcd"
-
         common:
             lid_topic:  "/livox_Lidar_node/xyz/pointcloud"
             imu_topic:  "/livox_Lidar_node/imu/raw_data"
